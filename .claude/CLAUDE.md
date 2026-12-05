@@ -32,6 +32,7 @@
 - 每个有 worktree 的仓库在 `$WORKTREE_ROOT/<repo>.code-workspace` 维护一个 VS Code 多根 workspace 文件（放 worktrees 目录、不进仓库），方便 Remote-SSH 到 `kans-mac-mini` 后直接打开。该文件由 `git worktree list` 自动生成，不手改。
 - 用 `wt` 函数管理（定义在 `~/.config/zsh-custom/worktree.zsh`，oh-my-zsh 自动加载）：`wt add <name>` 创建、`wt rm <name>` 删除、`wt ls` 列出；主仓库或任一 worktree 内都能运行，创建、删除和 `wt ls` 都会重生成 workspace 文件。有 worktree 的仓库在 `.git/hooks/post-checkout` 装了兜底钩子：不经 `wt` 的 `git worktree add` 也会重生成；不经 `wt` 删的，下次 `wt ls` 清掉。新仓库第一次建 worktree 时把 `~/.config/zsh-custom/git-hooks/post-checkout` 复制过去。
 - Claude Code 的 `isolation: "worktree"` 默认放在 `.claude/worktrees/`，与本规范不符；如需手动创建 worktree，用 `wt` 函数或按上述规范执行。
+- 每个 worktree 独立安装 `node_modules`，可以复用 npm 的下载缓存。`npm ci` 会沿着依赖目录的符号链接清理目标，安装前先移除旧的依赖目录链接本身。
 
 # 解压含中文文件名的 zip
 - 别用 `unzip`/`ditto`（按 cp437 瞎解中文名）。用 Python `zipfile`，优先读条目的 `0x7075`（Info-ZIP Unicode Path）取真实 UTF-8 名，无该字段再按 GBK 兜底；跳过 `__MACOSX`、防 zip-slip。截断的 zip 只能 `zip -FF` 抢救已有数据，缺失部分救不回
