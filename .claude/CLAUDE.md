@@ -26,6 +26,7 @@
 | pages | `~/pages`（GitHub `kanlac/pages`） | 说「用 pages 做页面」就是它，做法见其 `README.md` |
 | Obsidian 库 | iCloud 里的 obsidian 库 | 私密文档与写作库。**未经明确指示不写库**；约定见 skill `obsidian-vault` |
 | witness | `~/witness` | 个人目标系统，数据和代码同仓；记录、复盘用其中的 witness skill |
+| General Docs | Notion 数据库 [General Docs](https://app.notion.com/p/42fe471de52c8194b25cd9692191fa49) | 不属于具体项目的通用文档、参考资料和笔记；不知道放哪的长期知识放这里 |
 
 # 写 skill 和项目记忆
 - 用户说「改 skill」= 改 `~/Documents/agent-steroids`（或其 worktree）里的源文件，不是插件缓存里的副本
@@ -48,6 +49,3 @@
 - **固定的决定固化成产物**（模板、固定串、配置）复用，运行时只产出因情况而变的数据
 - **视觉取舍做出来给用户看**：样式、颜色、版式这类选择，渲染出几种实际效果并排给用户挑，不靠文字描述；自己做，不交给别的模型凭描述挑
 - **给时间预估先看数据**：按上一次同类运行的实际耗时算，说不准就说不准，不凭印象说「快了」
-
-# 参考资料沉淀
-- **LLM-Wiki（Andrej Karpathy 提出）**：[Gist](https://gist.github.com/karpathy/d4e414c12bb166cdab0eb2160cf1c0d4)。放弃每次重新检索的 RAG，改为持续累积和编译一个互相链接的 Markdown Wiki：资料进来时提取事实更新 Wiki（Ingest），提问时基于 Wiki 回答并补充（Query），后台自动整理（Lint）。适合多品牌代运营的知识沉淀，是目前基础形态的产品方向。
