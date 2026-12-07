@@ -400,3 +400,10 @@ MIT License - 随意使用和修改
 ---
 
 最后更新：2026-01-22
+
+## 🌐 代理
+
+- 开关：`~/.env` 里 `PROXY=on`。`~/.zshrc` 读到它就 export `http_proxy` / `all_proxy` 等，指向本机 Clash（`127.0.0.1:7890`）；删掉或注释这一行再重启 shell 即关闭。
+- SSH（`~/.ssh/config`）的 `ProxyCommand` 看 `$all_proxy` 是否存在决定走不走 SOCKS5，不硬编码地址。
+- 远程机器下载海外资源慢：用 SSH reverse tunnel 让远端复用本地代理，并同时验证远端 `curl -x` 能到目标源、本地 Clash controller 看到连接命中预期节点；确认走了代理仍慢再换节点测速。
+- 大块 git-over-HTTPS（`brew update` 的 tap fetch、大 `git fetch` / `ls-remote`）走代理会被节点截断（`curl 18 transfer closed`）：改用 SSH 远程，或该次 `env -u http_proxy -u https_proxy -u all_proxy` 直连；brew 加 `HOMEBREW_NO_AUTO_UPDATE=1`。

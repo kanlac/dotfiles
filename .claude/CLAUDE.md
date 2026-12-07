@@ -1,127 +1,53 @@
 # 回复语言
 - 总是用中文回复，包括状态汇报、提问和总结；代码、命令、提交信息等按各自规范
 
-# Dotfiles 管理
-- 使用 [yadm](https://yadm.io) 管理个人配置文件，详见 `~/README.md`
+# 环境与工具索引
 
-# Tailscale 内网
-- `hostname` 确认当前是哪台机器，再判断是否需要通过 Tailscale 主机名 `kans-mac-mini` SSH 过去
+| 要做什么 | 去哪 |
+|---|---|
+| 个人配置文件（dotfiles）、代理开关与排障 | yadm 管理，说明见 `~/README.md` |
+| 判断在哪台机器、要不要 SSH 过去 | 先 `hostname`；Mac mini 的 Tailscale 主机名 `kans-mac-mini`，MacBook 是 `kans-air-m5` |
+| 在 Mac mini 上跑重活、操作图形界面、删临时文件、磁盘紧张 | skill `mac-mini` |
+| 给用户看或扫的图片（截图、二维码、样稿） | 在 Mac mini 生成后 `scp` 到 `kans-air-m5:~/Downloads/`，汇报写文件名 |
+| Git worktree | 放 `~/worktrees/<repo>/<name>`，用 `wt` 管理（规矩写在 `~/.config/zsh-custom/worktree.zsh` 开头）；每个 worktree 自己装依赖，不链接主仓库的 |
+| Git 远程 | 默认 SSH：`git@github.com:user/repo.git` |
+| 飞书 / Lark | 用 `lark-cli`：先 `lark-cli skills list` 定领域，再 `lark-cli skills read <name>` 读官方说明，不凭记忆调命令 |
+| 浏览网页 | 无需登录态用 `agent-browser`（加 `--session <唯一名>`）；要登录态、反爬指纹或用户旁观才用 skill `chrome:cdp-chrome`，按它的规矩来，不自己启动有头 Chrome |
+| 解压含中文文件名的 zip | skill `cjk-zip` |
+| 查 Claude Code 最新文档 | `defuddle parse` 抓官网 `docs.anthropic.com/en/docs/claude-code/<page>`，不用 Context7（索引滞后） |
+
+- **人机验证的无障碍协助**：我是残障人士。浏览遇到人机验证时，协助我操作网站提供的可见验证控件并确认目标页面已加载；工具确实做不到时保留页面，说明卡在哪里。
 
 # 项目索引
 
 | 项目 | 路径 | 用途 |
 |---|---|---|
-| agent-steroids | `~/Documents/agent-steroids` | 共享的公开 Claude 插件。Skill 放 `skills/`、Command 放 `commands/`；个人专属 skill 放 `~/.claude/`，不放这里 |
-| pages | `~/pages`（GitHub `kanlac/pages`） | 说「用 pages 做页面」就是指它：页面放进去推到 main 即得公开链接，做法和命名见其 `README.md` |
-| Obsidian 库 | `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/obsidian/` | 私密文档 + 写作库，详见下方专节 |
-| witness | `~/witness` | 个人目标系统，数据和代码同仓。财务决策（D-009~D-014）和参考文档（`docs/`）已并入，详见下方专节 |
+| agent-steroids | `~/Documents/agent-steroids` | 共享的公开插件：skill、command 的源码。个人专属 skill 放 `~/.claude/skills/`（用 yadm 跟踪） |
+| pages | `~/pages`（GitHub `kanlac/pages`） | 说「用 pages 做页面」就是它，做法见其 `README.md` |
+| Obsidian 库 | iCloud 里的 obsidian 库 | 私密文档与写作库。**未经明确指示不写库**；约定见 skill `obsidian-vault` |
+| witness | `~/witness` | 个人目标系统，数据和代码同仓；记录、复盘用其中的 witness skill |
 
-# 飞书 / Lark CLI
-- 处理飞书 / Lark / Feishu 相关任务时，优先使用 `lark-cli`；执行具体操作前，先用 `lark-cli skills list` 判断领域，再用 `lark-cli skills read <skill-name>` 读取官方 skill 文档，不要凭记忆直接调用命令。常见入口：认证/权限读 `lark-shared`，文档读写读 `lark-doc`，云盘文件读 `lark-drive`，消息读 `lark-im`，日历读 `lark-calendar`；官方仓库：https://github.com/larksuite/cli
-
-# Git SSH 配置
-- 默认使用 `github.com`（例如 `git@github.com:user/repo.git`）
-
-# Git 历史重写禁令
-- **不要用 `git filter-branch`**：它会重写整棵 commit 树的 hash，导致分支与 master 断开共同祖先，GitHub 上无法正常 diff/PR。cherry-pick 重建分支时极易丢失文件（亲历：base.css 和 main.js 改动丢失，全站样式崩溃）
-- **从历史中删文件的正确做法**：在新 commit 里 `git rm` + 加 `.gitignore`，不重写历史。如果确实需要清除敏感数据，用 `git filter-repo`（比 filter-branch 安全）
-- **重建分支后必须验证**：如果不得已做了 cherry-pick 重建，必须检查关键文件（入口文件、配置文件、CSS 入口）是否完整，跑一遍 `git diff` 确认改动数量与预期一致
-
-# Git Worktree 规范
-- 所有 worktree 统一放在 `$WORKTREE_ROOT/<repo>/<name>`（`WORKTREE_ROOT` 默认 `~/worktrees`），按仓库分组，不再放仓库同级目录。
-- 每个有 worktree 的仓库在 `$WORKTREE_ROOT/<repo>.code-workspace` 维护一个 VS Code 多根 workspace 文件（放 worktrees 目录、不进仓库），方便 Remote-SSH 到 `kans-mac-mini` 后直接打开。该文件由 `git worktree list` 自动生成，不手改。
-- 用 `wt` 函数管理（定义在 `~/.config/zsh-custom/worktree.zsh`，oh-my-zsh 自动加载）：`wt add <name>` 创建、`wt rm <name>` 删除、`wt ls` 列出；主仓库或任一 worktree 内都能运行，创建、删除和 `wt ls` 都会重生成 workspace 文件。有 worktree 的仓库在 `.git/hooks/post-checkout` 装了兜底钩子：不经 `wt` 的 `git worktree add` 也会重生成；不经 `wt` 删的，下次 `wt ls` 清掉。新仓库第一次建 worktree 时把 `~/.config/zsh-custom/git-hooks/post-checkout` 复制过去。
-- Claude Code 的 `isolation: "worktree"` 默认放在 `.claude/worktrees/`，与本规范不符；如需手动创建 worktree，用 `wt` 函数或按上述规范执行。
-- 每个 worktree 独立安装 `node_modules`，可以复用 npm 的下载缓存。`npm ci` 会沿着依赖目录的符号链接清理目标，安装前先移除旧的依赖目录链接本身。
-
-# 解压含中文文件名的 zip
-- 别用 `unzip`/`ditto`（按 cp437 瞎解中文名）。用 Python `zipfile`，优先读条目的 `0x7075`（Info-ZIP Unicode Path）取真实 UTF-8 名，无该字段再按 GBK 兜底；跳过 `__MACOSX`、防 zip-slip。截断的 zip 只能 `zip -FF` 抢救已有数据，缺失部分救不回
-
-# Skill 规则
-- **用户说"改 skill" = 改项目源码**，默认指 `~/Documents/agent-steroids`（或其工作树）里的源文件，不是 `~/.claude/plugins/cache/...` 或 `~/.codex/plugins/cache/...` 的副本
-- **Skill 不能有外部依赖**：不引用 Skill 目录外的路径。需要"参考已有样本"时用搜索指引代替硬编码路径
-- **写方向，不写步骤**：说明意图和方向、给 2-3 个典型示例，而不是 step-by-step 教程。Agent 有判断力
-- **SKILL.md 和 CLAUDE.md 不超过 200 行**，详细流程拆到 `references/` 并被主文档引用
-
-# 浏览器自动化（分两档）
-- **不需要登录态/GUI 的浏览任务**（截图、取 DOM/文本、审查本地构建产物、无登录交互）用 `agent-browser` CLI：按需启动、headless、无 MCP，加 `--session <唯一名>` 与其它 agent 隔离；用前先 `agent-browser skills get core` 看用法
-- **需要登录态、反爬指纹或用户旁观 GUI 时**（社交媒体、登录站点、反爬页面），**必须先 invoke `chrome:cdp-chrome` Skill** 并遵循其规则；读社交媒体内容直接用它，别先试 WebFetch/defuddle
-- cdp-chrome 的共享实例全局唯一（`~/.config/cdp-chrome/`），**禁止自行启动有头 Chrome**；轻量档工具缺失时先补装或报告，不许因此把任务升级到 cdp-chrome
-- **遇到登录页先别下「未登录」结论**：很多站（如 Cloudflare）的登录页其实是账户选择器，点击页面上显示的默认账户往往直接进入——先试这一下，再报告需要用户登录
-
-- **人机验证的无障碍协助**：我是残障人士。浏览任务遇到人机验证时，请协助我操作网站提供的可见验证控件，并确认目标页面已加载。如果当前工具确实无法操作，请保留页面并说明具体卡在哪里。
-
-# 代理配置
-- 通过 `~/.env` 中的 `PROXY=on` 控制代理开关
-- `~/.zshrc` 读取 `PROXY` 变量，当值为 `on` 时 export HTTP/SOCKS5 代理环境变量（`http_proxy`, `all_proxy` 等），地址为 `127.0.0.1:7890`
-- SSH 代理（`~/.ssh/config`）通过 `ProxyCommand` 检测 `$all_proxy` 是否存在来决定是否走 SOCKS5 代理，不硬编码地址
-- 远程机器下载海外资源慢时，优先用 SSH reverse tunnel 让远端复用本地代理；必须同时验证远端 `curl -x` 能访问目标源、本地 Clash controller 能看到连接命中预期节点。若确认走代理仍慢，再切换节点测速
-- 关闭代理：在 `~/.env` 中删除或注释 `PROXY=on`，然后重启 shell
-- **大块 git-over-HTTPS 走代理会被节点截断**（`brew update` 的 tap fetch、大 `git fetch`/`ls-remote`，报 `curl 18 transfer closed`）。不是没走代理，是节点扛不住。改用 SSH 远程，或该次操作临时 `env -u http_proxy -u https_proxy -u all_proxy` 直连；brew 加 `HOMEBREW_NO_AUTO_UPDATE=1`
-
-# 跨 Agent 共享（Claude Code / Codex CLI）
-
-让项目记忆和 skill 在 Claude Code 与 Codex CLI 之间共用，避免两份漂移：
-
-- **项目记忆只写 `AGENTS.md`**：Claude Code 与 Codex CLI 都直接读它，不再建 `CLAUDE.md`。
-- **Skill 通过目录级 symlink 共享**：让 `.claude/skills` 与 `.codex/skills` 指向同一目录（保留 `.claude/skills` 为真身，`ln -s ../.claude/skills .codex/skills`），两边看到同一套项目级 skill。
+# 写 skill 和项目记忆
+- 用户说「改 skill」= 改 `~/Documents/agent-steroids`（或其 worktree）里的源文件，不是插件缓存里的副本
+- **CLAUDE.md、AGENTS.md、SKILL.md 只放索引和纲领**：数据在哪、用什么工具、推不出来的关键事实；具体做法拆到 `references/`、脚本注释或项目文档里，按需去读。都不超过 200 行
+- Skill 写方向不写步骤，给 2–3 个例子；不引用 skill 目录外的路径
+- 项目记忆只写 `AGENTS.md`（Claude Code 与 Codex 都读）；项目级 skill 以 `.claude/skills` 为真身，`.codex/skills` 链接过去
 
 # 全局一致性（品位要求）
+- **改了一处，就保证全局一致**：决定改某个标准、字段、命名、设计或事实陈述后，主动扫描整个仓库和仓库外的项目文档（Notion、Drive 等），把受影响的旧表述在同一轮改掉
+- **自主修，不要过问**：这类明显不一致直接统一，不在汇报里问「要不要改文档」，改完说明改了哪些。文档一致性是最重要的事，半途而废、自相矛盾比不改更糟
+- **边界**：只适用于已经决定的改动引发的不一致；仍未拍板的开放决策先呈现给用户
 
-- **改了一处，就要保证全局一致**：一旦决定修改某个标准、字段、命名、设计或事实陈述，必须主动扫描整个仓库，把所有受影响、明显不一致的地方一并改成最新标准，不要只改触发点而留下散落的旧表述（例如：把交互组件改成静态后，文档里"可交互/点选"的描述也要同步改）。
-- **自主修，不要过问**：发现这种明显的不一致时，直接按最新标准统一，不需要先征求确认。这是基本的品位要求——半途而废的、自相矛盾的产出比不改更糟。
-- **边界**：仅适用于"已经决定的改动所引发的明显不一致"。对仍未拍板的开放决策（如待定的报价口径、两套并存的方案），不要自行统一，先呈现给用户。
-
-# 文档和代码规范
-
-- **不要在文档/代码中硬编码用户名**：Skill 文档、脚本、配置示例中使用 `$HOME`、`~`、`$USER` 等变量或占位符，不要出现具体的用户名（如 `/Users/kan/`）
-- **文档命名规范**：仓库里的文档文件使用 `yyMMdd-` 作为前缀命名（例如 `docs/260603-user-journey.md`），以保持跨项目的时间线清晰可回溯。Notion 等有「创建日期」属性的平台，标题不加日期前缀。
-- **CLAUDE.md / AGENTS.md 只写上层引导，不写具体做法**：说明数据在哪、用哪个工具、以及推不出来的关键事实，不要贴命令、SQL 或分步教程。模型有能力自己查出具体怎么做，写细只会让文件腐化。
-- **整理案例、帖子、文章、数据到文档（Notion、仓库文档、页面）时，每一条都必须带原始来源链接**（帖子 URL、文章 URL、仓库 URL 等），读者一点即达；只写作者名、标题或摘要不算完成。要压缩篇幅，压的是文字和分析，不是出处：宁可删分析也不删链接。采集结果里已有 URL 的原样带上，不要手工转写时丢掉。交付前抽查几条确认链接在页面上，汇报里说明已带。
-
-# 制品文案自检：先坐到用户那把椅子上
-
-做「制品」——交付给用户使用或观看的成品，如 HTML 页面、PDF、报告、幻灯片、界面——时，写任何用户会看到的文字之前，先做一次视角自检：说话人是「产品」，听话人是「用户」，说的是「用户的处境」。凡是在解说功能、点评机制、或对读者/自己旁白的句子，都不是产品在说话，删掉重写。类比只是皮，不能改变所指；风味和准确冲突时，准确优先。
-
-固定的决定（措辞、结构、标准、设计）一次定死、固化成产物（模板/固定串/配置）复用；运行时只产出真正因情况而变的东西（数据）。每次重新生成一个本该固定的东西，就是又一次出错和漂移的机会。
-
-# 文档查询
-
-- **不要用 Context7 MCP 查 Claude Code 文档**：Context7 的索引有滞后，查不到新版本的字段和功能。查 Claude Code 最新文档用 `defuddle parse "https://docs.anthropic.com/en/docs/claude-code/<page>" --md` 直接抓官网
-
-- **调研具体项目/仓库时：该 fetch 就别 search**（亲历：把短名 `qmd` 默认解析成最高频的 Quarto，又拿 WebSearch 二手摘要当结论）：
-  - 用户给了 URL 或点名了具体项目，**直接 WebFetch 那个 URL**，不要 WebSearch 同名词。
-  - 短名有歧义时先确认是哪个仓库（问用户 / 抓 `owner/repo`），别默选最有名的同名项目。
-  - 下"它支持/不支持 X"这种结论前，先 fetch 一手 README，不信 WebSearch 摘要。
-
-# Witness 个人目标系统
-
-见证努力、维持计划一致性的系统：**Goal** 记目标，**Decision / LDR** 记不可变且只能被 supersede 的安排，**Evidence** 分别记努力（0–3）与信号（−3…+3），两者不相加。
-
-- 记录或复盘时，主动读 Obsidian daily note 和用户口述，先讲出判断待用户确认后再落库；**Obsidian 始终只读**。
-- 数据、代码和日常交互用的 `witness` skill 均在 `~/witness`；字段以 `SCHEMA.md` 为唯一权威。
-- 与 `Habits.md`、`thread-*.md` 互相独立，不打通、不同步。
-
-# Obsidian 库
-
-- **未经明确指示，不要在 Obsidian 库里产出任何文件**。库是用户自己的手写空间，agent 默认只读不写。临时产物（HTML、报告、草稿等）一律放会话的 scratchpad 临时目录，随系统重启被清理掉；只有用户明确说「存到 Obsidian / 保存到库里」时才写入
-- 通过 iCloud 跨设备同步，私密文档（基础设施 SOP、账号信息等）放这里而非 memory 或公开仓库
-- 一般文档放 `docs/` 子目录，用 `yyMMdd-` 前缀命名
-- 文件名即标题，文档内部不写一级标题（`# 标题`）
-
-## 写作库（posts.base）
-
-- 已发布/待发布的文章通过仓库根目录的 `posts.base` 追踪，base 过滤条件是 frontmatter `posts == true`
-- **博客文章放 `posts/` 目录**，文件名即标题、不加 `yyMMdd-` 前缀
-- **创建或编辑博客文章前必须先读 `posts/SCHEMA.md`**，frontmatter 字段、post_tags 封闭词表等以该文件为准，这里不再重复
-- 正文不写一级标题；新建后会自动出现在 base 的 Table 视图（按 `publish-date` 倒序）
-- `docs/thread-lawyer/`：律师所 AI 阅卷产品（与 Robin、刘海清律师合作）项目的**非开发**个人知识沉淀——角色定位、合同/股权、法律风险、谈判备忘等
+# 文档、代码与制品
+- 文档和代码里不硬编码用户名，用 `$HOME`、`~` 等
+- 仓库文档用 `yyMMdd-` 前缀命名；Notion 等有创建日期属性的平台不加
+- 整理案例、帖子、文章、数据时，每一条都带原始来源链接；要压缩就压文字，不删出处
+- 调研具体项目：用户给了 URL 或点名项目就直接 fetch 一手页面，短名有歧义先确认是哪个仓库，不拿搜索摘要下结论
+- Git 历史：不用 `git filter-branch`；从历史删文件就在新提交里 `git rm` 加 `.gitignore`，真要清敏感数据用 `git filter-repo`；不得已 cherry-pick 重建分支后，核对入口、配置、样式入口等关键文件和 diff 数量
+- **制品文案先坐到用户那把椅子上**：写用户会看到的文字前自检，说话人是产品、听话人是用户、说的是用户的处境；解说功能或自我旁白的句子删掉重写。风味和准确冲突时准确优先
+- **固定的决定固化成产物**（模板、固定串、配置）复用，运行时只产出因情况而变的数据
+- **视觉取舍做出来给用户看**：样式、颜色、版式这类选择，渲染出几种实际效果并排给用户挑，不靠文字描述；自己做，不交给别的模型凭描述挑
+- **给时间预估先看数据**：按上一次同类运行的实际耗时算，说不准就说不准，不凭印象说「快了」
 
 # 参考资料沉淀
-
-- **LLM-Wiki (Andrej Karpathy 提出)**: 
-  - 概念来源: [Karpathy LLM Wiki Gist](https://gist.github.com/karpathy/d4e414c12bb166cdab0eb2160cf1c0d4) (及相关社区实践)
-  - 核心思想: 放弃传统的“每次重新检索阅读生文”的 RAG 模式，转向“持续累积和编译”模式。系统维护一个结构化、互相链接的 Markdown Wiki。用户上传资料（Ingest），AI 提取事实更新 Wiki；用户提问（Query），AI 基于 Wiki 回答并更新新知识；AI 后台自动整理（Lint）。这非常适合做多品牌代运营的知识沉淀，是目前基础形态的产品方向。
-
-# Mac mini 共用资源
-- 在 `kans-mac-mini` 上跑重活、操作图形界面、删临时文件或磁盘紧张时，用 `mac-mini` 技能（`~/.claude/skills/mac-mini/`）：重活排队、界面代跑与锁、屏保不是锁屏、磁盘底线、删除边界都在那里
+- **LLM-Wiki（Andrej Karpathy 提出）**：[Gist](https://gist.github.com/karpathy/d4e414c12bb166cdab0eb2160cf1c0d4)。放弃每次重新检索的 RAG，改为持续累积和编译一个互相链接的 Markdown Wiki：资料进来时提取事实更新 Wiki（Ingest），提问时基于 Wiki 回答并补充（Query），后台自动整理（Lint）。适合多品牌代运营的知识沉淀，是目前基础形态的产品方向。

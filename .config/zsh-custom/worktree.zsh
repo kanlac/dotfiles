@@ -11,6 +11,10 @@
 #
 # 各仓库 .git/hooks/post-checkout 在任何 git worktree add 之后调用 _wt_gen_workspace，
 # 所以不经 wt 建的 worktree 也会进 workspace。
+# 新仓库第一次建 worktree 时，把 ~/.config/zsh-custom/git-hooks/post-checkout 复制进该仓库的 .git/hooks/。
+#
+# 每个 worktree 自己安装依赖（node_modules 等），可复用 npm 下载缓存；不要把依赖目录链接到主仓库：
+# npm ci 会顺着链接清空目标。Claude Code 的 isolation: "worktree" 默认放 .claude/worktrees/，与本规范不符，用 wt。
 
 : ${WORKTREE_ROOT:="$HOME/worktrees"}
 
