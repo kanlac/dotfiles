@@ -8,14 +8,14 @@
 # - 开工：wt add <name>。新分支先 fetch，再从 origin 默认分支建，不从可能落后的本地分支建。
 # - 收工：把分支合进远端 main 的人，在同一轮运行 wt done <分支名或路径>。它确认已合并、无未提交改动、
 #   无进程在用，然后删掉 worktree 和本地分支。Codex 等工具自建在别处的 worktree 也能用它收。
-#   被 git 忽略的 work/ 不是空的就拒绝：按任务规矩判断，还要的加 --keep-work（挪进主工作区
-#   work/from-worktrees/），不要的加 --drop-work。
+#   被 git 忽略的 work/ 默认随 worktree 删掉（多是可重新生成的过程产物）；任务规矩要求留证据时
+#   加 --keep-work，挪进主工作区 work/from-worktrees/。
 # - 主工作区不必时刻同步。在主工作区里改东西前先 git pull --ff-only；改动稍大就开 worktree。
 # - 放弃的工作用 wt rm <name>（只删 worktree，保留分支）；wt prune 删已合并、没有 worktree 的本地分支。
 #
 # 用法
 #   wt add <name>                          建分支 <name> 的 worktree（分支已存在则复用）
-#   wt done <name|path> [--keep-work|--drop-work]
+#   wt done <name|path> [--keep-work]      收工；--keep-work 保留被忽略的 work/
 #   wt rm <name>                           删 worktree，保留分支
 #   wt ls                                  列出 worktree 及其合并 / 改动状态
 #   wt prune                               删已合并进 origin 默认分支、没有 worktree 的本地分支
@@ -110,12 +110,12 @@ cmd_done() {
   for a in "$@"; do
     case $a in
       --keep-work) work_mode=keep ;;
-      --drop-work) work_mode=drop ;;
+      --drop-work) ;;  # 旧参数，现为默认
       -*) die "未知参数 $a" ;;
       *) target=$a ;;
     esac
   done
-  [[ -n $target ]] || die "用法: wt done <name|path> [--keep-work|--drop-work]"
+  [[ -n $target ]] || die "用法: wt done <name|path> [--keep-work]"
   main=$(main_dir)
   line=$(find_worktree "$main" "$target") || die "找不到 worktree: $target（wt ls 查看）"
   p=${line%%$'\t'*}; b=${line#*$'\t'}
@@ -130,8 +130,7 @@ cmd_done() {
     case $work_mode in
       keep) keep="$main/work/from-worktrees/${b//\//-}-$(date +%y%m%d)"
             mkdir -p "${keep:h}"; mv "$p/work" "$keep"; print -- "work/ 已挪到 $keep" ;;
-      drop) ;;
-      *) die "$p/work 有 $(du -sh "$p/work" | cut -f1) 过程产物：还要加 --keep-work，不要加 --drop-work" ;;
+      *) print -- "删掉 work/ 的 $(du -sh "$p/work" | cut -f1) 过程产物（要留用 --keep-work）" ;;
     esac
   fi
   git -C "$main" worktree remove --force "$p"
