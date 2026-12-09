@@ -22,7 +22,7 @@
 
 | 项目 | 路径 | 用途 |
 |---|---|---|
-| agent-steroids | `~/Documents/agent-steroids` | 共享的公开插件：skill、command 的源码。个人专属 skill 放 `~/.claude/skills/`（不进 yadm）；Codex 的 `~/.codex/skills` 和 Gemini 的 `~/.gemini/antigravity/global_skills` 都是链到它的整个目录，所有工具共用同一套全局 skill |
+| agent-steroids | `~/Documents/agent-steroids` | 共享的公开插件：skill、command 的源码。个人跨 agent 的 skill 放其中的 `personal` 插件，Claude Code、Codex 走 marketplace，agy 按 GitHub 子目录地址 `agy plugin install`；凭证、付费面板地址、私人项目名不进仓库（放 `~/.env`）。只给 Claude 用的第三方 skill 留 `~/.claude/skills/`（不进 yadm），各工具自带的 skill 目录不共享 |
 | pages | `~/pages`（GitHub `kanlac/pages`） | 说「用 pages 做页面」就是它，做法见其 `README.md` |
 | Obsidian 库 | iCloud 里的 obsidian 库 | 私密文档与写作库。**未经明确指示不写库**；约定见 skill `obsidian-vault` |
 | witness | `~/witness` | 个人目标系统，数据和代码同仓；记录、复盘用其中的 witness skill |
