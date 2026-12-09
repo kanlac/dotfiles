@@ -7,7 +7,7 @@
 |---|---|
 | 个人配置文件（dotfiles）、代理开关与排障 | yadm 管理，说明见 `~/README.md` |
 | 判断在哪台机器、要不要 SSH 过去 | 先 `hostname`；Mac mini 的 Tailscale 主机名 `kans-mac-mini`，MacBook 是 `kans-air-m5` |
-| 在 Mac mini 上跑重活、操作图形界面、删临时文件、磁盘紧张 | skill `mac-mini` |
+| 在 Mac mini 上跑重活、操作图形界面、磁盘紧张 | skill `mac-mini` |
 | 给用户看或扫的图片（截图、二维码、样稿） | 在 Mac mini 生成后 `scp` 到 `kans-air-m5:~/Downloads/`，汇报写文件名 |
 | Git worktree | 放 `~/worktrees/<repo>/<name>`，用 `wt`（`~/.local/bin/wt`，规矩写在脚本开头）：`wt add` 开工；合进远端 main 的人同一轮 `wt done <分支>` 收工；主工作区谁改谁先 `git pull --ff-only` |
 | Git 远程 | 默认 SSH：`git@github.com:user/repo.git` |
@@ -41,7 +41,7 @@
 
 # 文档、代码与制品
 - 文档和代码里不硬编码用户名，用 `$HOME`、`~` 等
-- 仓库文档用 `yyMMdd-` 前缀命名；Notion 等有创建日期属性的平台不加
+- 仓库 `docs/` 下的独立文档用 `yyMMdd-` 前缀。Skill 内的文档（含 `references/`）按主题命名，不加日期；Notion 等有创建日期属性的平台也不加。
 - 整理案例、帖子、文章、数据时，每一条都带原始来源链接；要压缩就压文字，不删出处
 - 调研具体项目：用户给了 URL 或点名项目就直接 fetch 一手页面，短名有歧义先确认是哪个仓库，不拿搜索摘要下结论
 - Git 历史：不用 `git filter-branch`；从历史删文件就在新提交里 `git rm` 加 `.gitignore`，真要清敏感数据用 `git filter-repo`；不得已 cherry-pick 重建分支后，核对入口、配置、样式入口等关键文件和 diff 数量
