@@ -1,0 +1,199 @@
+#!/bin/zsh
+# wt：Git worktree 管理。可执行脚本，任何 agent 和 shell 都能直接调用。
+#
+# 规矩
+# - 所有 worktree 放 $WORKTREE_ROOT/<repo>/<name>（默认 ~/worktrees）。每个 worktree 自己装依赖
+#   （node_modules 等，可复用 npm 下载缓存），不要链接到主仓库：npm ci 会顺着链接清空目标。
+#   Claude Code 的 isolation: "worktree" 默认放 .claude/worktrees/，与此不符，用 wt add。
+# - 开工：wt add <name>。新分支先 fetch，再从 origin 默认分支建，不从可能落后的本地分支建。
+# - 收工：把分支合进远端 main 的人，在同一轮运行 wt done <分支名或路径>。它确认已合并、无未提交改动、
+#   无进程在用，然后删掉 worktree 和本地分支。Codex 等工具自建在别处的 worktree 也能用它收。
+#   被 git 忽略的 work/ 不是空的就拒绝：按任务规矩判断，还要的加 --keep-work（挪进主工作区
+#   work/from-worktrees/），不要的加 --drop-work。
+# - 主工作区不必时刻同步。在主工作区里改东西前先 git pull --ff-only；改动稍大就开 worktree。
+# - 放弃的工作用 wt rm <name>（只删 worktree，保留分支）；wt prune 删已合并、没有 worktree 的本地分支。
+#
+# 用法
+#   wt add <name>                          建分支 <name> 的 worktree（分支已存在则复用）
+#   wt done <name|path> [--keep-work|--drop-work]
+#   wt rm <name>                           删 worktree，保留分支
+#   wt ls                                  列出 worktree 及其合并 / 改动状态
+#   wt prune                               删已合并进 origin 默认分支、没有 worktree 的本地分支
+#   wt gen-workspace                       重生成 VS Code 多根 workspace（post-checkout 钩子调用）
+#
+# 每个有 worktree 的仓库维护 $WORKTREE_ROOT/<repo>.code-workspace，folders 由 git worktree list 生成，
+# 勿手改；settings 段重生成时原样保留。仓库 .git/hooks/post-checkout 在任何 git worktree add 后调用
+# wt gen-workspace；新仓库第一次建 worktree 时把 ~/.config/zsh-custom/git-hooks/post-checkout 复制进去。
+
+emulate -L zsh
+setopt err_return pipe_fail
+: ${WORKTREE_ROOT:="$HOME/worktrees"}
+
+die() { print -u2 -- "wt: $*"; exit 1 }
+
+main_dir() {
+  local common
+  common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || die "不在 git 仓库内"
+  print -r -- "${common:h}"
+}
+
+# origin 默认分支（如 origin/main）；没有 origin 时为空
+default_ref() {
+  git -C "$1" remote get-url origin >/dev/null 2>&1 || return 0
+  git -C "$1" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || print origin/main
+}
+
+gen_workspace() {
+  local main=$1 ws="$WORKTREE_ROOT/${1:t}.code-workspace" settings='{}' i
+  local -a paths
+  mkdir -p "$WORKTREE_ROOT"
+  [[ -f $ws ]] && settings=$(jq -c '.settings // {}' "$ws" 2>/dev/null || print '{}')
+  [[ -z $settings ]] && settings='{}'
+  paths=(${(f)"$(git -C "$main" worktree list --porcelain | sed -n 's/^worktree //p')"})
+  {
+    print -- '{'
+    print -- '  "folders": ['
+    for i in {1..$#paths}; do
+      print -- "    { \"path\": \"${paths[$i]}\" }$([[ $i -lt $#paths ]] && print ,)"
+    done
+    print -- '  ],'
+    print -- "  \"settings\": $settings"
+    print -- '}'
+  } > "$ws"
+}
+
+# 输出 "<路径>\t<分支>"，每个附加 worktree 一行（不含主工作区）
+list_worktrees() {
+  git -C "$1" worktree list --porcelain | awk -v main="$1" '
+    /^worktree /{p=substr($0,10); b=""}
+    /^branch /{b=substr($0,8); sub("^refs/heads/","",b)}
+    /^$/{if (p!=main) print p "\t" b; p=""}
+    END{if (p!="" && p!=main) print p "\t" b}'
+}
+
+# 按分支名、路径或 $WORKTREE_ROOT/<repo>/<name> 找 worktree，输出 "<路径>\t<分支>"
+find_worktree() {
+  local main=$1 want=$2 line p b abs=${2:A}
+  for line in ${(f)"$(list_worktrees "$main")"}; do
+    p=${line%%$'\t'*}; b=${line#*$'\t'}
+    if [[ $b == $want || $p == $abs || $p == "$WORKTREE_ROOT/${main:t}/$want" ]]; then
+      print -r -- "$line"; return 0
+    fi
+  done
+  return 1
+}
+
+work_nonempty() { [[ -n $(ls -A "$1/work" 2>/dev/null | grep -v '^__pycache__$') ]] }
+
+# 当前工作目录在该路径内的进程
+procs_in() {
+  lsof -d cwd -Fpn 2>/dev/null | awk -v d="$1" '/^p/{pid=substr($0,2)} /^n/{n=substr($0,2); if (n==d || index(n, d "/")==1) print pid}' | sort -u
+}
+
+cmd_add() {
+  local name=$1 main base dir
+  [[ -n $name ]] || die "用法: wt add <name>"
+  main=$(main_dir); dir="$WORKTREE_ROOT/${main:t}/$name"
+  if git -C "$main" show-ref --verify --quiet "refs/heads/$name"; then
+    git -C "$main" worktree add "$dir" "$name"
+  else
+    base=HEAD
+    if [[ -n $(default_ref "$main") ]] && git -C "$main" fetch -q origin; then base=$(default_ref "$main"); fi
+    git -C "$main" worktree add "$dir" -b "$name" "$base"
+  fi
+  gen_workspace "$main"
+  print -- "已创建: $dir"
+}
+
+cmd_done() {
+  local target="" work_mode="" a main line p b ref pids keep
+  for a in "$@"; do
+    case $a in
+      --keep-work) work_mode=keep ;;
+      --drop-work) work_mode=drop ;;
+      -*) die "未知参数 $a" ;;
+      *) target=$a ;;
+    esac
+  done
+  [[ -n $target ]] || die "用法: wt done <name|path> [--keep-work|--drop-work]"
+  main=$(main_dir)
+  line=$(find_worktree "$main" "$target") || die "找不到 worktree: $target（wt ls 查看）"
+  p=${line%%$'\t'*}; b=${line#*$'\t'}
+  [[ -n $b ]] || die "$p 处于分离 HEAD，确认无用后用 git worktree remove"
+  ref=$(default_ref "$main"); [[ -n $ref ]] || die "仓库没有 origin，无法确认是否已合并"
+  git -C "$main" fetch -q origin || die "fetch origin 失败"
+  git -C "$main" merge-base --is-ancestor "$b" "$ref" || die "$b 还没合进 $ref，先合并"
+  [[ -z $(git -C "$p" status --porcelain) ]] || { git -C "$p" status --short | head -20 >&2; die "$p 有未提交或未跟踪的文件"; }
+  pids=$(procs_in "$p")
+  [[ -z $pids ]] || die "这些进程的工作目录在 $p 内：${(f)pids}"
+  if work_nonempty "$p"; then
+    case $work_mode in
+      keep) keep="$main/work/from-worktrees/${b//\//-}-$(date +%y%m%d)"
+            mkdir -p "${keep:h}"; mv "$p/work" "$keep"; print -- "work/ 已挪到 $keep" ;;
+      drop) ;;
+      *) die "$p/work 有 $(du -sh "$p/work" | cut -f1) 过程产物：还要加 --keep-work，不要加 --drop-work" ;;
+    esac
+  fi
+  git -C "$main" worktree remove --force "$p"
+  git -C "$main" branch -D "$b" >/dev/null
+  rmdir "${p:h}" 2>/dev/null || true
+  gen_workspace "$main"
+  print -- "已收工: $b（$p 已删）"
+  [[ $PWD == $p* ]] && print -- "当前目录已不存在，cd $main"
+  return 0
+}
+
+cmd_rm() {
+  local name=$1 main line p b
+  [[ -n $name ]] || die "用法: wt rm <name>"
+  main=$(main_dir)
+  line=$(find_worktree "$main" "$name") || die "找不到 worktree: $name"
+  p=${line%%$'\t'*}; b=${line#*$'\t'}
+  git -C "$main" worktree remove "$p"
+  rmdir "${p:h}" 2>/dev/null || true
+  gen_workspace "$main"
+  print -- "已删除: $p（分支 $b 保留，如需删除: git -C \"$main\" branch -D $b）"
+}
+
+cmd_ls() {
+  local main ref line p b state
+  main=$(main_dir); ref=$(default_ref "$main")
+  [[ -n $ref ]] && git -C "$main" fetch -q origin 2>/dev/null
+  print -- "$main  [主工作区 $(git -C "$main" status -sb | head -1 | sed 's/^## //')]"
+  for line in ${(f)"$(list_worktrees "$main")"}; do
+    p=${line%%$'\t'*}; b=${line#*$'\t'}
+    state=()
+    if [[ -z $b ]]; then state+=分离HEAD
+    elif [[ -n $ref ]] && git -C "$main" merge-base --is-ancestor "$b" "$ref"; then state+=已合并
+    else state+=未合并; fi
+    [[ -n $(git -C "$p" status --porcelain 2>/dev/null) ]] && state+=有改动
+    work_nonempty "$p" && state+=work非空
+    print -- "$p  [${b:-?}] ${(j:，:)state}"
+  done
+  gen_workspace "$main"
+}
+
+cmd_prune() {
+  local main ref b n=0
+  local -a used
+  main=$(main_dir); ref=$(default_ref "$main"); [[ -n $ref ]] || die "仓库没有 origin"
+  git -C "$main" fetch -q origin
+  used=(${(f)"$(git -C "$main" worktree list --porcelain | sed -n 's|^branch refs/heads/||p')"})
+  for b in ${(f)"$(git -C "$main" for-each-ref --format='%(refname:short)' refs/heads)"}; do
+    (( ${used[(Ie)$b]} )) && continue
+    [[ $b == ${ref#origin/} ]] && continue
+    git -C "$main" merge-base --is-ancestor "$b" "$ref" || continue
+    git -C "$main" branch -D "$b" >/dev/null && n=$((n + 1))
+  done
+  print -- "已删除 $n 个已合并、没有 worktree 的本地分支"
+}
+
+case $1 in
+  add) shift; cmd_add "$@" ;;
+  done) shift; cmd_done "$@" ;;
+  rm|remove) shift; cmd_rm "$@" ;;
+  ls|list) cmd_ls ;;
+  prune) cmd_prune ;;
+  gen-workspace) gen_workspace "$(main_dir)" ;;
+  *) sed -n '/^# 用法/,/^#$/p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

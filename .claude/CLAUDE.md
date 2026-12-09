@@ -9,7 +9,7 @@
 | 判断在哪台机器、要不要 SSH 过去 | 先 `hostname`；Mac mini 的 Tailscale 主机名 `kans-mac-mini`，MacBook 是 `kans-air-m5` |
 | 在 Mac mini 上跑重活、操作图形界面、删临时文件、磁盘紧张 | skill `mac-mini` |
 | 给用户看或扫的图片（截图、二维码、样稿） | 在 Mac mini 生成后 `scp` 到 `kans-air-m5:~/Downloads/`，汇报写文件名 |
-| Git worktree | 放 `~/worktrees/<repo>/<name>`，用 `wt` 管理（规矩写在 `~/.config/zsh-custom/worktree.zsh` 开头）；每个 worktree 自己装依赖，不链接主仓库的 |
+| Git worktree | 放 `~/worktrees/<repo>/<name>`，用 `wt`（`~/.local/bin/wt`，规矩写在脚本开头）：`wt add` 开工；合进远端 main 的人同一轮 `wt done <分支>` 收工；主工作区谁改谁先 `git pull --ff-only` |
 | Git 远程 | 默认 SSH：`git@github.com:user/repo.git` |
 | 飞书 / Lark | 用 `lark-cli`：先 `lark-cli skills list` 定领域，再 `lark-cli skills read <name>` 读官方说明，不凭记忆调命令 |
 | 浏览网页 | 无需登录态用 `agent-browser`（加 `--session <唯一名>`）；要登录态、反爬指纹或用户旁观才用 skill `chrome:cdp-chrome`，按它的规矩来，不自己启动有头 Chrome |
