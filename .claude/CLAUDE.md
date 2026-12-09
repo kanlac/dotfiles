@@ -22,7 +22,7 @@
 
 | 项目 | 路径 | 用途 |
 |---|---|---|
-| agent-steroids | `~/Documents/agent-steroids` | 共享的公开插件：skill、command 的源码。个人专属 skill 放 `~/.claude/skills/`（不进 yadm） |
+| agent-steroids | `~/Documents/agent-steroids` | 共享的公开插件：skill、command 的源码。个人专属 skill 放 `~/.claude/skills/`（不进 yadm）；Codex 的 `~/.codex/skills` 和 Gemini 的 `~/.gemini/antigravity/global_skills` 都是链到它的整个目录，所有工具共用同一套全局 skill |
 | pages | `~/pages`（GitHub `kanlac/pages`） | 说「用 pages 做页面」就是它，做法见其 `README.md` |
 | Obsidian 库 | iCloud 里的 obsidian 库 | 私密文档与写作库。**未经明确指示不写库**；约定见 skill `obsidian-vault` |
 | witness | `~/witness` | 个人目标系统，数据和代码同仓；记录、复盘用其中的 witness skill |
