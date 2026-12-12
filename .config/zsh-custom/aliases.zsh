@@ -1,6 +1,7 @@
 alias cc='claude --dangerously-skip-permissions'
 alias oc='opencode'
 alias codex='codex --dangerously-bypass-approvals-and-sandbox'
+alias agy='agy --dangerously-skip-permissions'
 alias h='hermes --tui'
 
 alias lg='lazygit'
