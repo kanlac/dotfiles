@@ -7,7 +7,7 @@
 #   Claude Code 的 isolation: "worktree" 默认放 .claude/worktrees/，与此不符，用 wt add。
 # - 开工：wt add <name>。新分支先 fetch，再从 origin 默认分支建，不从可能落后的本地分支建。
 # - 收工：把分支合进远端 main 的人，在同一轮运行 wt done <分支名或路径>。它确认已合并、无未提交改动、
-#   无进程在用，然后删掉 worktree 和本地分支。Codex 等工具自建在别处的 worktree 也能用它收。
+#   无进程在用，然后删掉 worktree、本地分支和已合并的远端分支。Codex 等工具自建在别处的 worktree 也能用它收。
 #   被 git 忽略的 work/ 默认随 worktree 删掉（多是可重新生成的过程产物）；任务规矩要求留证据时
 #   加 --keep-work，挪进主工作区 work/from-worktrees/。
 # - 主工作区不必时刻同步。在主工作区里改东西前先 git pull --ff-only；改动稍大就开 worktree。
@@ -122,7 +122,7 @@ cmd_done() {
   [[ -n $b ]] || die "$p 处于分离 HEAD，确认无用后用 git worktree remove"
   ref=$(default_ref "$main"); [[ -n $ref ]] || die "仓库没有 origin，无法确认是否已合并"
   git -C "$main" fetch -q origin || die "fetch origin 失败"
-  git -C "$main" merge-base --is-ancestor "$b" "$ref" || die "$b 还没合进 $ref，先合并"
+  git -C "$main" merge-base --is-ancestor "refs/heads/$b" "$ref" || die "$b 还没合进 $ref，先合并"
   [[ -z $(git -C "$p" status --porcelain) ]] || { git -C "$p" status --short | head -20 >&2; die "$p 有未提交或未跟踪的文件"; }
   pids=$(procs_in "$p")
   [[ -z $pids ]] || die "这些进程的工作目录在 $p 内：${(f)pids}"
@@ -135,6 +135,15 @@ cmd_done() {
   fi
   git -C "$main" worktree remove --force "$p"
   git -C "$main" branch -D "$b" >/dev/null
+  if [[ $b != ${ref#origin/} ]] &&
+     git -C "$main" show-ref --verify --quiet "refs/remotes/origin/$b" &&
+     git -C "$main" merge-base --is-ancestor "refs/remotes/origin/$b" "$ref"; then
+    if git -C "$main" push origin --delete "$b" >/dev/null 2>&1; then
+      print -- "已删远端分支: origin/$b"
+    else
+      print -u2 -- "wt: 警告：远端分支 origin/$b 删除失败（已合并，可稍后手动 git push origin --delete $b）"
+    fi
+  fi
   rmdir "${p:h}" 2>/dev/null || true
   gen_workspace "$main"
   print -- "已收工: $b（$p 已删）"
@@ -163,7 +172,7 @@ cmd_ls() {
     p=${line%%$'\t'*}; b=${line#*$'\t'}
     state=()
     if [[ -z $b ]]; then state+=分离HEAD
-    elif [[ -n $ref ]] && git -C "$main" merge-base --is-ancestor "$b" "$ref"; then state+=已合并
+    elif [[ -n $ref ]] && git -C "$main" merge-base --is-ancestor "refs/heads/$b" "$ref"; then state+=已合并
     else state+=未合并; fi
     [[ -n $(git -C "$p" status --porcelain 2>/dev/null) ]] && state+=有改动
     work_nonempty "$p" && state+=work非空
@@ -181,7 +190,7 @@ cmd_prune() {
   for b in ${(f)"$(git -C "$main" for-each-ref --format='%(refname:short)' refs/heads)"}; do
     (( ${used[(Ie)$b]} )) && continue
     [[ $b == ${ref#origin/} ]] && continue
-    git -C "$main" merge-base --is-ancestor "$b" "$ref" || continue
+    git -C "$main" merge-base --is-ancestor "refs/heads/$b" "$ref" || continue
     git -C "$main" branch -D "$b" >/dev/null && n=$((n + 1))
   done
   print -- "已删除 $n 个已合并、没有 worktree 的本地分支"
