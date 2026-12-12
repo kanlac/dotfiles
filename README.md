@@ -104,6 +104,7 @@ source ~/.zshrc
 │   ├── yadm/
 │   │   ├── bootstrap               # 自动安装脚本
 │   │   ├── scripts/render-clash-verge # 单独渲染 Clash Verge 全局脚本
+│   │   ├── scripts/render-clash-ai-guard # 为 Clash Verge 订阅生成原生 AI 拒绝规则
 │   │   └── ignore                  # yadm gitignore 规则
 │   ├── clash-verge/
 │   │   └── Script.js.tpl           # 公开模板；节点来自 Git 忽略的私密 JSON

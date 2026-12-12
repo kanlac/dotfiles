@@ -297,13 +297,19 @@ function applySniffer(config) {
 
 function applyRuleProviders(config, airport) {
   const downloadProxy = airport || "DIRECT";
+  const existingProviders = config["rule-providers"] || {};
   config["rule-providers"] = {
-    ...(config["rule-providers"] || {}),
+    ...existingProviders,
     ...Object.fromEntries(
-      Object.entries(REMOTE_RULE_PROVIDERS).map(([name, provider]) => [
-        name,
-        {...provider, proxy: downloadProxy},
-      ])
+      Object.entries(REMOTE_RULE_PROVIDERS).map(([name, provider]) => {
+        // Global Merge supplies the offline AI rule payload before this script runs.
+        const payload = existingProviders[name]?.payload;
+        const definition = {...provider, proxy: downloadProxy};
+        if (name !== "kanlac-spotify" && Array.isArray(payload)) {
+          definition.payload = payload;
+        }
+        return [name, definition];
+      })
     ),
   };
 }
@@ -344,11 +350,11 @@ function applyRules(config, airport) {
 
     "PROCESS-NAME,WeChat,DIRECT",
     ...(airport ? [
-      `DOMAIN,mp.weixin.qq.com,${airport}`,
       `PROCESS-NAME,git-remote-http,${airport}`,
       ...AIRPORT_RULES.map(rule => appendPolicy(rule, airport)),
     ] : []),
 
+    "GEOSITE,CN,DIRECT",
     "GEOIP,PRIVATE,DIRECT",
     "GEOIP,CN,DIRECT",
     ...(airport
