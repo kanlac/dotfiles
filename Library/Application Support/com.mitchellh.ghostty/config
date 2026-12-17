@@ -17,10 +17,9 @@ background-blur = 20
 unfocused-split-opacity = 0.90
 
 # Font
-font-family = ""
-font-family = "Monaco"
-# 状态栏 effort 档位 ▮▯：Monaco 缺这两个符号，固定用 Menlo，避免回退忽大忽小
+font-family = "Maple Mono NF CN"
 font-codepoint-map = U+25AE-U+25AF=Menlo
+# ↑ 单一字体：中文正好 2× 英文宽，网格对齐；Monaco 无中文字形会撑宽格子，故弃用
 font-size = 18
 window-inherit-font-size = false
 
