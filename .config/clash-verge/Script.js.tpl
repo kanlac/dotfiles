@@ -48,6 +48,10 @@ const FAKE_IP_FILTER = [
 ];
 
 const CLAUDE_PROCESS_RULES = [
+  "PROCESS-NAME,Aibo",
+  "PROCESS-PATH-REGEX,.*/Claude\\.app/Contents/.*",
+  "PROCESS-PATH-REGEX,.*/Claude Duet\\.app/Contents/.*",
+
   "PROCESS-NAME,claude",
   "PROCESS-NAME,Claude",
   "PROCESS-PATH-REGEX,.*/(@anthropic-ai/claude-code|\\.local/share/claude)/.*",
@@ -116,20 +120,6 @@ const CAPTIVE_PORTAL_RULES = [
 
 const AIRPORT_CONTROL_RULES = [
   "DOMAIN-SUFFIX,kanlac.store,DIRECT",
-];
-
-const AIRPORT_GEOIP_RULES = [
-  "GEOIP,US",
-  "GEOIP,JP",
-  "GEOIP,SG",
-  "GEOIP,GB",
-  "GEOIP,DE",
-  "GEOIP,FR",
-  "GEOIP,CA",
-  "GEOIP,AU",
-  "GEOIP,KR",
-  "GEOIP,TW",
-  "GEOIP,HK",
 ];
 
 function findAirportGroup(config) {
@@ -224,6 +214,7 @@ function applyDns(config, airport) {
     nameserver: defaultNameservers,
     fallback: [],
     "nameserver-policy": {
+      ...(config.dns?.["nameserver-policy"] || {}),
       "rule-set:kanlac-anthropic": dnsNameserversFor(anthropicGroup),
       "rule-set:kanlac-openai": dnsNameserversFor(openaiGroup),
       "geosite:cn": [
@@ -315,28 +306,27 @@ function applyRuleProviders(config, airport) {
 }
 
 function applyRules(config, airport) {
-  if (airport) {
-    config.rules = (config.rules || []).map(rule =>
-      rule === "MATCH,DIRECT" ? `MATCH,${airport}` : rule
-    );
-  }
+  const subscriptionRules = (config.rules || []).map(rule =>
+    airport && rule === "MATCH,DIRECT" ? `MATCH,${airport}` : rule
+  );
 
+  const claudeRules = [...CLAUDE_PROCESS_RULES, "RULE-SET,kanlac-anthropic"];
   const prependRule = [
-    "IP-CIDR,127.0.0.0/8,DIRECT",
-    "IP-CIDR6,::1/128,DIRECT",
+    "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+    "IP-CIDR6,::1/128,DIRECT,no-resolve",
     "IP-CIDR,100.64.0.0/10,DIRECT,no-resolve",
     "IP-CIDR,100.100.100.100/32,DIRECT,no-resolve",
     "DOMAIN,localhost,DIRECT",
     "DOMAIN-SUFFIX,local,DIRECT",
     "DOMAIN-SUFFIX,ts.net,DIRECT",
 
+    // Deny UDP before geographic fallbacks, even if the selected node supports UDP.
+    ...claudeRules.map(rule => `AND,((NETWORK,UDP),(${rule})),REJECT-DROP`),
+    ...claudeRules.map(rule => appendPolicy(rule, SERVICE_EGRESS_POLICIES.anthropic.group)),
+    ...claudeRules.map(rule => appendPolicy(rule, "REJECT-DROP")),
+
     "PROCESS-NAME,Spotify,SPOTIFY",
     "RULE-SET,kanlac-spotify,SPOTIFY",
-
-    ...CLAUDE_PROCESS_RULES.map(rule =>
-      appendPolicy(rule, SERVICE_EGRESS_POLICIES.anthropic.group)
-    ),
-    `RULE-SET,kanlac-anthropic,${SERVICE_EGRESS_POLICIES.anthropic.group}`,
     ...OPENAI_PROCESS_RULES.map(rule =>
       appendPolicy(rule, SERVICE_EGRESS_POLICIES.openai.group)
     ),
@@ -353,16 +343,29 @@ function applyRules(config, airport) {
       `PROCESS-NAME,git-remote-http,${airport}`,
       ...AIRPORT_RULES.map(rule => appendPolicy(rule, airport)),
     ] : []),
+  ];
 
+  // Keep subscription rules ahead of generic CN/GEOIP fallbacks so
+  // subscription-owned routing (e.g. Apple CDN direct vs overseas Apple proxy)
+  // is not shadowed by the global overlay.
+  const existingRules = new Set(subscriptionRules);
+  const fallbackCnRules = [
     "GEOSITE,CN,DIRECT",
     "GEOIP,PRIVATE,DIRECT",
     "GEOIP,CN,DIRECT",
-    ...(airport
-      ? AIRPORT_GEOIP_RULES.map(rule => appendPolicy(rule, airport))
-      : []),
-  ];
+  ].filter(rule => !existingRules.has(rule));
+  const tailAnchor = subscriptionRules.findIndex(rule =>
+    rule === "GEOIP,CN,DIRECT" || rule.startsWith("MATCH,")
+  );
+  const mergedSubscriptionRules = tailAnchor === -1
+    ? [...subscriptionRules, ...fallbackCnRules]
+    : [
+        ...subscriptionRules.slice(0, tailAnchor),
+        ...fallbackCnRules,
+        ...subscriptionRules.slice(tailAnchor),
+      ];
 
-  config.rules = prependRule.concat(config.rules || []);
+  config.rules = prependRule.concat(mergedSubscriptionRules);
 }
 
 function main(config) {
