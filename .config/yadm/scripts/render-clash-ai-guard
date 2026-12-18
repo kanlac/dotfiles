@@ -13,7 +13,11 @@ import yaml
 HOME = Path.home()
 DEFAULT_APP_DIR = HOME / "Library/Application Support/io.github.clash-verge-rev.clash-verge-rev"
 TEMPLATE = HOME / ".config/clash-verge/Script.js.tpl"
-PROVIDERS = {"anthropic": "kanlac-anthropic", "openai": "kanlac-openai"}
+PROVIDERS = {"anthropic": "kanlac-anthropic", "openai": "kanlac-openai", "google": "kanlac-google"}
+# Only these services get native REJECT-DROP guards. GOOGLE is an open group:
+# it still gets an offline payload, but falls back to subscription rules if
+# the global Script is skipped.
+FAIL_CLOSED = {"anthropic", "openai"}
 
 
 def read_definitions():
@@ -42,6 +46,8 @@ def render(app_dir, rules_root):
         if not payload:
             raise ValueError(f"Empty rule list for {service}")
         providers[name] = {**definitions["providers"][name], "payload": payload}
+        if service not in FAIL_CLOSED:
+            continue
         guards.extend(f"{rule},REJECT-DROP" for rule in definitions["processes"][service])
         guards.append(f"RULE-SET,{name},REJECT-DROP")
 

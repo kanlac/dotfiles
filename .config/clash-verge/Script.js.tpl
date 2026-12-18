@@ -17,6 +17,13 @@ const SERVICE_ROUTING_PROVIDERS = SERVICE_ROUTING_PRIVATE.providers;
 const SERVICE_EGRESS_POLICIES = SERVICE_ROUTING_PRIVATE.policies;
 const SERVICE_ROUTING_ROUTE_EXCLUDES = SERVICE_ROUTING_PRIVATE.routeExcludeAddresses;
 const SPOTIFY_POLICY_GROUP = "SPOTIFY";
+// Policies whose group may also use airport nodes. Every other service policy
+// is fail-closed: REJECT-DROP plus its registry providers only.
+const OPEN_EGRESS_POLICIES = new Set(["google"]);
+const GOOGLE_CLIENT_GEOSITE = "google";
+// Subscriptions ship traffic/expiry pseudo-nodes; keep them out of the
+// open group's include-all list.
+const INFO_NODE_FILTER = "用量`剩余`到期`流量`套餐`官网`重置`(?i:expire|traffic)";
 const SPOTIFY_PROVIDER_IDS = Object.keys(SERVICE_ROUTING_PROVIDERS);
 const SERVICE_GROUP_NAMES = new Set(
   [
@@ -64,6 +71,14 @@ const OPENAI_PROCESS_RULES = [
   "PROCESS-PATH-REGEX,.*/(@openai/codex|\\.codex)/.*",
 ];
 
+// Antigravity CLI (agy), its helper binaries under ~/.gemini/antigravity*,
+// the Antigravity IDE bundle and its extension directory.
+const GOOGLE_PROCESS_RULES = [
+  "PROCESS-NAME,agy",
+  "PROCESS-PATH-REGEX,.*/Antigravity\\.app/Contents/.*",
+  "PROCESS-PATH-REGEX,.*/\\.(antigravity|gemini/antigravity[^/]*)/.*",
+];
+
 function dnsNameserversFor(policy) {
   return [
     `https://1.1.1.1/dns-query#${policy}`,
@@ -91,6 +106,14 @@ const REMOTE_RULE_PROVIDERS = {
     format: "text",
     url: "https://raw.githubusercontent.com/kanlac/proxy-rules/main/rules/ai/openai.list",
     path: "./ruleset/kanlac-openai.list",
+    interval: 86400,
+  },
+  "kanlac-google": {
+    type: "http",
+    behavior: "classical",
+    format: "text",
+    url: "https://raw.githubusercontent.com/kanlac/proxy-rules/main/rules/ai/google.list",
+    path: "./ruleset/kanlac-google.list",
     interval: 86400,
   },
   "kanlac-spotify": {
@@ -137,20 +160,31 @@ function removeByName(items, name) {
   return (items || []).filter(item => item.name !== name);
 }
 
-function applyServiceEgress(config) {
+function applyServiceEgress(config, airport) {
   config["proxy-providers"] = {
     ...(config["proxy-providers"] || {}),
     ...SERVICE_ROUTING_PROVIDERS,
   };
 
-  for (const policy of Object.values(SERVICE_EGRESS_POLICIES).reverse()) {
+  for (const [service, policy] of Object.entries(SERVICE_EGRESS_POLICIES).reverse()) {
     config["proxy-groups"] = removeByName(config["proxy-groups"], policy.group);
-    config["proxy-groups"].unshift({
-      name: policy.group,
-      type: "select",
-      proxies: ["REJECT-DROP"],
-      use: policy.use,
-    });
+    // Open groups default to the airport group, so adding one never changes
+    // where traffic already goes until a node is picked explicitly.
+    config["proxy-groups"].unshift(OPEN_EGRESS_POLICIES.has(service)
+      ? {
+          name: policy.group,
+          type: "select",
+          proxies: airport ? [airport] : [],
+          "include-all-proxies": true,
+          "exclude-filter": INFO_NODE_FILTER,
+          use: policy.use,
+        }
+      : {
+          name: policy.group,
+          type: "select",
+          proxies: ["REJECT-DROP"],
+          use: policy.use,
+        });
   }
 
   config["proxy-groups"] = removeByName(config["proxy-groups"], SPOTIFY_POLICY_GROUP);
@@ -195,6 +229,7 @@ function applyDns(config, airport) {
     : ["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"];
   const anthropicGroup = SERVICE_EGRESS_POLICIES.anthropic.group;
   const openaiGroup = SERVICE_EGRESS_POLICIES.openai.group;
+  const googleGroup = SERVICE_EGRESS_POLICIES.google.group;
   config.dns = {
     enable: true,
     ipv6: false,
@@ -217,6 +252,8 @@ function applyDns(config, airport) {
       ...(config.dns?.["nameserver-policy"] || {}),
       "rule-set:kanlac-anthropic": dnsNameserversFor(anthropicGroup),
       "rule-set:kanlac-openai": dnsNameserversFor(openaiGroup),
+      "rule-set:kanlac-google": dnsNameserversFor(googleGroup),
+      [`geosite:${GOOGLE_CLIENT_GEOSITE}`]: dnsNameserversFor(googleGroup),
       "geosite:cn": [
         "https://223.5.5.5/dns-query",
         "https://1.12.12.12/dns-query",
@@ -311,6 +348,12 @@ function applyRules(config, airport) {
   );
 
   const claudeRules = [...CLAUDE_PROCESS_RULES, "RULE-SET,kanlac-anthropic"];
+  const googleGroup = SERVICE_EGRESS_POLICIES.google.group;
+  const googleRules = [
+    ...GOOGLE_PROCESS_RULES,
+    "RULE-SET,kanlac-google",
+    `GEOSITE,${GOOGLE_CLIENT_GEOSITE}`,
+  ];
   const prependRule = [
     "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
     "IP-CIDR6,::1/128,DIRECT,no-resolve",
@@ -339,6 +382,14 @@ function applyRules(config, airport) {
     ...AIRPORT_CONTROL_RULES,
 
     "PROCESS-NAME,WeChat,DIRECT",
+
+    // After captive-portal probes (connectivitycheck.gstatic.com stays
+    // DIRECT) and before airport-specific rules (git over googlesource).
+    ...googleRules.map(rule => appendPolicy(rule, googleGroup)),
+    // Mihomo skips a rule whose node lacks UDP. Reject instead of letting
+    // Google QUIC fall through to later rules; clients retry over TCP.
+    ...googleRules.map(rule => `AND,((NETWORK,UDP),(${rule})),REJECT`),
+
     ...(airport ? [
       `PROCESS-NAME,git-remote-http,${airport}`,
       ...AIRPORT_RULES.map(rule => appendPolicy(rule, airport)),
@@ -399,7 +450,7 @@ function main(config) {
   applyDns(config, airport);
   applyTun(config);
   applySniffer(config);
-  applyServiceEgress(config);
+  applyServiceEgress(config, airport);
   applyRuleProviders(config, airport);
   applyRules(config, airport);
   return config;
